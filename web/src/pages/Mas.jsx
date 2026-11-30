@@ -13,7 +13,7 @@ export function Mas({ user }) {
     ...(can(user, 'informes') ? [['/reportes', '📊', 'Reportes']] : []),
     ...(can(user, 'importar') || can(user, 'productos') ? [['/importar', '📤', 'Importar desde Excel']] : []),
     ...(can(user, 'productos') ? [['/productos', '🥖', 'Productos']] : []),
-    ...(can(user, 'administrar') ? [['/actividad', '🕵️', 'Registro de actividad'], ['/ajustes', '⚙️', 'Ajustes, bodegas, rutas, usuarios y roles']] : []),
+    ...(can(user, 'administrar') ? [['/actividad', '🕵️', 'Registro de actividad'], ['/respaldos', '🛡️', 'Respaldos (copias de seguridad)'], ['/ajustes', '⚙️', 'Ajustes, bodegas, rutas, usuarios y roles']] : []),
   ];
   return (
     <>
