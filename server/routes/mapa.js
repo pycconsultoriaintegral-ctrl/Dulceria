@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { db, ahora } from '../db.js';
 import { wrap, r2 } from '../util.js';
 import { sqlAlcance, exigir, can, puedeRuta } from '../scope.js';
+import { sqlClientesVisibles } from './clientes.js';
 
 const router = Router();
 
@@ -26,9 +27,7 @@ router.get('/clientes', wrap((req, res) => {
   const u = req.user;
   const ruta = req.query.ruta_id ? Number(req.query.ruta_id) : null;
   if (ruta) exigir(puedeRuta(u, ruta), 'No tienes permiso sobre esa ruta');
-  const cond = u.alcance === 'todo' ? '1=1'
-    : u.alcance === 'ruta' ? `(c.ruta_id=${Number(u.ruta_id)} OR c.ruta_id IS NULL)`
-    : `(c.ruta_id IS NULL OR c.ruta_id IN (SELECT id FROM rutas WHERE bodega_id=${Number(u.bodega_id)}))`;
+  const cond = sqlClientesVisibles(u);
   const filas = db.prepare(`SELECT c.id, c.nombre, c.negocio, c.telefono, c.direccion, c.lat, c.lng, ru.nombre AS ruta
     FROM clientes c LEFT JOIN rutas ru ON ru.id=c.ruta_id WHERE c.activo=1 AND c.lat IS NOT NULL AND ${cond} ${ruta ? `AND c.ruta_id=${ruta}` : ''} ORDER BY c.nombre`).all();
   const sin = db.prepare(`SELECT COUNT(*) AS n FROM clientes c WHERE c.activo=1 AND c.lat IS NULL AND ${cond}`).get().n;

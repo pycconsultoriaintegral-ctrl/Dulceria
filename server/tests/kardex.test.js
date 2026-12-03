@@ -24,8 +24,8 @@ test('preparar: bodega, rutas, vendedores, productos, compra con foto y ventas c
   assert.equal(c.status, 200);
   ctx.compra = c.body.id;
   await call('POST', '/inventario/cargue', { ruta_id: ctx.r1, sentido: 'cargue', items: [{ producto_id: ctx.pan, cantidad: 40 }] }, admin);
-  ctx.cli = (await call('POST', '/clientes', { nombre: 'Tienda Mapa', lat: 7.88, lng: -76.62 }, admin)).body.id;
-  ctx.cli2 = (await call('POST', '/clientes', { nombre: 'Tienda Sin Mapa' }, admin)).body.id;
+  ctx.cli = (await call('POST', '/clientes', { nombre: 'Tienda Mapa', lat: 7.88, lng: -76.62, ruta_id: ctx.r1 }, admin)).body.id;
+  ctx.cli2 = (await call('POST', '/clientes', { nombre: 'Tienda Sin Mapa', ruta_id: ctx.r1 }, admin)).body.id;
   await call('POST', '/remisiones', { cliente_id: ctx.cli, tipo_pago: 'contado', lat: 7.8872, lng: -76.6283, items: [{ producto_id: ctx.pan, cantidad: 5 }] }, ctx.nico);
   await call('POST', '/remisiones', { cliente_id: ctx.cli, tipo_pago: 'contado', items: [{ producto_id: ctx.pan, cantidad: 2 }] }, ctx.nico); // sin GPS
 });
@@ -75,7 +75,7 @@ test('mapa de ventas y de tiendas, por alcance', async () => {
   assert.equal((await call('GET', '/mapa/ventas', null, ctx.vera)).body.total_ventas, 0);
   assert.equal((await call('GET', '/mapa/ventas?fecha=2000-01-01', null, ctx.admin)).body.total_ventas, 0);
   // una venta de cliente que paga antes (pendiente de aprobación) también sale en el mapa, marcada como pendiente
-  await call('PUT', `/clientes/${ctx.cli2}`, { nombre: 'Tienda Sin Mapa', paga_antes: 1 }, ctx.admin);
+  await call('PUT', `/clientes/${ctx.cli2}`, { nombre: 'Tienda Sin Mapa', ruta_id: ctx.r1, paga_antes: 1 }, ctx.admin);
   await call('POST', '/remisiones', { cliente_id: ctx.cli2, tipo_pago: 'contado', lat: 7.9, lng: -76.7, items: [{ producto_id: ctx.pan, cantidad: 1 }] }, ctx.nico);
   const m2 = (await call('GET', '/mapa/ventas', null, ctx.admin)).body;
   assert.equal(m2.con_ubicacion, 2);

@@ -8,17 +8,19 @@ const router = Router();
 // El saldo que ve cada usuario es el de su alcance (un cliente sin ruta puede deber en varias rutas o bodegas)
 export const saldoSQL = (u) => `COALESCE((SELECT SUM(r.total-r.pagado) FROM remisiones r WHERE r.cliente_id=c.id AND r.anulada=0 AND ${sqlAlcance(u, 'r')}),0)`;
 
-// Un cliente sin ruta es de todos; con ruta, solo lo ven quienes tienen alcance sobre esa ruta
+// Cada cliente es de una ruta y solo lo ve su vendedor. Quien administra ve todos; el encargado de bodega ve los de las
+// rutas de su bodega y los que aún no tienen ruta (para asignarlos). Un vendedor NUNCA ve un cliente sin ruta.
+export const sqlClientesVisibles = (u, alias = 'c') => (u.alcance === 'todo' ? '1=1'
+  : u.alcance === 'ruta' ? `${alias}.ruta_id=${Number(u.ruta_id)}`
+  : `(${alias}.ruta_id IS NULL OR ${alias}.ruta_id IN (SELECT id FROM rutas WHERE bodega_id=${Number(u.bodega_id)}))`);
 export function puedeVerCliente(u, c) {
   if (!c) throw new HttpError(404, 'Cliente no encontrado');
-  if (c.ruta_id && !puedeRuta(u, c.ruta_id)) throw new HttpError(403, 'Ese cliente es de otra ruta');
+  if (c.ruta_id ? !puedeRuta(u, c.ruta_id) : u.alcance === 'ruta') throw new HttpError(403, 'Ese cliente es de otra ruta');
 }
 
 router.get('/', (req, res) => {
   const u = req.user;
-  const cond = u.alcance === 'todo' ? '1=1'
-    : u.alcance === 'ruta' ? `(c.ruta_id=${Number(u.ruta_id)} OR c.ruta_id IS NULL)`
-    : `(c.ruta_id IS NULL OR c.ruta_id IN (SELECT id FROM rutas WHERE bodega_id=${Number(u.bodega_id)}))`;
+  const cond = sqlClientesVisibles(u);
   res.json(db.prepare(`SELECT c.*, ru.nombre AS ruta, ${saldoSQL(u)} AS saldo FROM clientes c LEFT JOIN rutas ru ON ru.id=c.ruta_id
     WHERE c.activo=1 AND ${cond} ORDER BY c.nombre`).all());
 });

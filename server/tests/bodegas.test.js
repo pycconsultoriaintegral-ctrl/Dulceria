@@ -188,28 +188,35 @@ test('ventas: de ruta, de mostrador de bodega, clientes y cierres por punto', as
   assert.equal((await call('GET', `/inventario?ub=B${b2}`, null, luis)).body.productos.find((p) => p.id === prod).cantidad, 50);
 });
 
-test('un cliente compartido entre rutas: cada uno ve y cobra solo la deuda de su alcance', async () => {
+test('cada cliente es de una ruta: sin ruta no lo ve ningún vendedor y el de otra ruta tampoco', async () => {
   const { admin, nico, vera, luis, ana, prod, rNorte, rOcc, b1 } = ctx;
   // la ruta Norte necesita inventario
   assert.equal((await call('POST', '/inventario/cargue', { ruta_id: rNorte, sentido: 'cargue', items: [{ producto_id: prod, cantidad: 10 }] }, ana)).status, 200);
-  const comp = (await call('POST', '/clientes', { nombre: 'Compartido' }, admin)).body.id; // sin ruta: es de todos
+  const comp = (await call('POST', '/clientes', { nombre: 'Compartido' }, admin)).body.id; // sin ruta: solo lo ven administrador y encargados
+  assert.equal((await call('GET', `/clientes/${comp}`, null, nico)).status, 403);
+  assert.equal((await call('POST', '/remisiones', { cliente_id: comp, tipo_pago: 'credito', items: [{ producto_id: prod, cantidad: 3 }] }, nico)).status, 403);
+  assert.ok(!(await call('GET', '/clientes', null, nico)).body.some((c) => c.id === comp), 'el vendedor no lista clientes sin ruta');
+  assert.ok((await call('GET', '/clientes', null, ana)).body.some((c) => c.id === comp), 'el encargado sí los ve para asignarlos');
+  assert.ok((await call('GET', '/clientes', null, admin)).body.some((c) => c.id === comp));
+  // el administrador lo asigna a la ruta Norte: ahora es de Nico y de nadie más
+  assert.equal((await call('PUT', `/clientes/${comp}`, { nombre: 'Compartido', ruta_id: rNorte }, admin)).status, 200);
   assert.equal((await call('POST', '/remisiones', { cliente_id: comp, tipo_pago: 'credito', items: [{ producto_id: prod, cantidad: 3 }] }, nico)).status, 200); // 3000 en Norte
-  assert.equal((await call('POST', '/remisiones', { cliente_id: comp, tipo_pago: 'credito', items: [{ producto_id: prod, cantidad: 2 }] }, vera)).status, 200); // 2000 en Occidente
+  assert.equal((await call('GET', `/clientes/${comp}`, null, vera)).status, 403);
+  assert.equal((await call('POST', '/remisiones', { cliente_id: comp, tipo_pago: 'credito', items: [{ producto_id: prod, cantidad: 2 }] }, vera)).status, 403);
+  assert.ok(!(await call('GET', '/clientes', null, vera)).body.some((c) => c.id === comp));
+  assert.ok(!(await call('GET', '/clientes', null, luis)).body.some((c) => c.id === comp), 'el encargado de otra bodega tampoco');
+  assert.equal((await call('POST', '/remisiones', { cliente_id: (await call('POST', '/clientes', { nombre: 'Tienda Vera' }, vera)).body.id, tipo_pago: 'credito', items: [{ producto_id: prod, cantidad: 2 }] }, vera)).status, 200); // 2000 en Occidente
   const saldo = async (t) => (await call('GET', `/clientes/${comp}`, null, t)).body.saldo;
   assert.equal(await saldo(nico), 3000);
   assert.equal(await saldo(ana), 3000);
-  assert.equal(await saldo(vera), 2000);
-  assert.equal(await saldo(luis), 2000);
-  assert.equal(await saldo(admin), 5000);
-  // no se puede cobrar más que la deuda del propio alcance, y el abono no toca la deuda de la otra ruta
+  assert.equal(await saldo(admin), 3000);
+  // no se puede cobrar más que la deuda del cliente de la ruta
   assert.equal((await call('POST', '/pagos', { cliente_id: comp, valor: 3500 }, nico)).status, 400);
   assert.equal((await call('POST', '/pagos', { cliente_id: comp, valor: 3000 }, nico)).status, 200);
   assert.equal(await saldo(nico), 0);
-  assert.equal(await saldo(vera), 2000);
-  assert.equal(await saldo(admin), 2000);
-  // el historial del cliente también se limita al alcance
-  assert.equal((await call('GET', `/clientes/${comp}`, null, vera)).body.remisiones.length, 1);
-  assert.equal((await call('GET', `/clientes/${comp}`, null, admin)).body.remisiones.length, 2);
+  assert.equal((await call('POST', '/pagos', { cliente_id: comp, valor: 100 }, vera)).status, 403); // otra ruta no puede cobrarle
+  // el historial del cliente es solo de su ruta
+  assert.equal((await call('GET', `/clientes/${comp}`, null, admin)).body.remisiones.length, 1);
 });
 
 test('reportes por bodega y alertas de stock bajo', async () => {
