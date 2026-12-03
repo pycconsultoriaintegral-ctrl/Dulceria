@@ -8,17 +8,19 @@ const router = Router();
 // El saldo que ve cada usuario es el de su alcance (un cliente sin ruta puede deber en varias rutas o bodegas)
 export const saldoSQL = (u) => `COALESCE((SELECT SUM(r.total-r.pagado) FROM remisiones r WHERE r.cliente_id=c.id AND r.anulada=0 AND ${sqlAlcance(u, 'r')}),0)`;
 
-// Un cliente sin ruta es de todos; con ruta, solo lo ven quienes tienen alcance sobre esa ruta
+// Cada cliente es de una ruta y solo lo ve su vendedor. Quien administra ve todos; el encargado de bodega ve los de las
+// rutas de su bodega y los que aún no tienen ruta (para asignarlos). Un vendedor NUNCA ve un cliente sin ruta.
+export const sqlClientesVisibles = (u, alias = 'c') => (u.alcance === 'todo' ? '1=1'
+  : u.alcance === 'ruta' ? `${alias}.ruta_id=${Number(u.ruta_id)}`
+  : `(${alias}.ruta_id IS NULL OR ${alias}.ruta_id IN (SELECT id FROM rutas WHERE bodega_id=${Number(u.bodega_id)}))`);
 export function puedeVerCliente(u, c) {
   if (!c) throw new HttpError(404, 'Cliente no encontrado');
-  if (c.ruta_id && !puedeRuta(u, c.ruta_id)) throw new HttpError(403, 'Ese cliente es de otra ruta');
+  if (c.ruta_id ? !puedeRuta(u, c.ruta_id) : u.alcance === 'ruta') throw new HttpError(403, 'Ese cliente es de otra ruta');
 }
 
 router.get('/', (req, res) => {
   const u = req.user;
-  const cond = u.alcance === 'todo' ? '1=1'
-    : u.alcance === 'ruta' ? `(c.ruta_id=${Number(u.ruta_id)} OR c.ruta_id IS NULL)`
-    : `(c.ruta_id IS NULL OR c.ruta_id IN (SELECT id FROM rutas WHERE bodega_id=${Number(u.bodega_id)}))`;
+  const cond = sqlClientesVisibles(u);
   res.json(db.prepare(`SELECT c.*, ru.nombre AS ruta, ${saldoSQL(u)} AS saldo FROM clientes c LEFT JOIN rutas ru ON ru.id=c.ruta_id
     WHERE c.activo=1 AND ${cond} ORDER BY c.nombre`).all());
 });
@@ -52,6 +54,33 @@ router.post('/', wrap((req, res) => {
     .run(req_(b.nombre, 'El nombre es obligatorio'), n(b.negocio), n(b.telefono), n(b.direccion), n(b.documento), rutaDelCliente(req.user, b.ruta_id), pagaAntesDe(req.user, b.paga_antes) ?? 0, gps?.lat ?? null, gps?.lng ?? null).lastInsertRowid);
   if (pagaAntesDe(req.user, b.paga_antes)) auditar(req.user, 'marcar paga antes', 'cliente', id, b.nombre);
   res.json({ id });
+}));
+
+// Asigna una ruta a muchos clientes de una vez (administrador y encargados; el vendedor no)
+router.post('/ruta-masiva', wrap((req, res) => {
+  const u = req.user;
+  exigir(u.alcance !== 'ruta', 'Solo quien administra o el encargado de bodega puede asignar rutas');
+  const ruta = getRuta(Number(req.body.ruta_id));
+  if (!ruta) throw new HttpError(400, 'Elige la ruta');
+  exigir(puedeRuta(u, ruta.id), 'Esa ruta pertenece a otra bodega');
+  const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger))];
+  if (!ids.length) throw new HttpError(400, 'No hay clientes para asignar');
+  if (ids.length > 5000) throw new HttpError(400, 'Máximo 5000 clientes por vez');
+  const get = db.prepare('SELECT * FROM clientes WHERE id=?');
+  const set = db.prepare('UPDATE clientes SET ruta_id=? WHERE id=?');
+  let n = 0;
+  db.exec('BEGIN');
+  try {
+    for (const id of ids) {
+      const c = get.get(id);
+      if (!c) continue;
+      try { puedeVerCliente(u, c); } catch { continue; } // los que no puede ver, no los toca
+      set.run(ruta.id, id); n += 1;
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  auditar(u, 'asignar ruta masiva', 'cliente', null, `${n} clientes → ${ruta.nombre}`);
+  res.json({ ok: true, asignados: n });
 }));
 
 // Guarda la ubicación de la tienda (el vendedor toca «Guardar ubicación» estando en la puerta del cliente)

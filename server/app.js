@@ -22,6 +22,7 @@ import informes from './routes/informes.js';
 import alertas from './routes/alertas.js';
 import turnos from './routes/turnos.js';
 import mapa from './routes/mapa.js';
+import respaldos from './routes/respaldos.js';
 
 export function crearApp() {
   const app = express();
@@ -66,6 +67,7 @@ export function crearApp() {
   api.use(alertas);
   api.use('/turnos', turnos);
   api.use('/mapa', mapa);
+  api.use('/respaldos', respaldos);
   api.use('/reportes', reportes);
   api.use('/importar', importar);
   api.use('/exportar', exportar);

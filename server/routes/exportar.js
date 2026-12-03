@@ -5,7 +5,7 @@ import { aCsv } from '../csvout.js';
 import { wrap, r2 } from '../util.js';
 import { soloAdmin } from '../auth.js';
 import { B, R, parseUb, nombreUb, sqlAlcance, can, exigir, puedeUb, getRuta } from '../scope.js';
-import { saldoSQL } from './clientes.js';
+import { saldoSQL, sqlClientesVisibles } from './clientes.js';
 
 const router = Router();
 const csv = (res, nombre, encabezados, filas) => {
@@ -39,8 +39,7 @@ router.get('/cartera', wrap((req, res) => {
 
 router.get('/clientes', wrap((req, res) => {
   const u = req.user;
-  const cond = u.alcance === 'todo' ? '1=1' : u.alcance === 'ruta' ? `(c.ruta_id=${Number(u.ruta_id)} OR c.ruta_id IS NULL)`
-    : `(c.ruta_id IS NULL OR c.ruta_id IN (SELECT id FROM rutas WHERE bodega_id=${Number(u.bodega_id)}))`;
+  const cond = sqlClientesVisibles(u);
   const filas = db.prepare(`SELECT c.nombre, c.negocio, c.telefono, c.direccion, c.documento, ru.nombre AS ruta, ${saldoSQL(u)} AS saldo
     FROM clientes c LEFT JOIN rutas ru ON ru.id=c.ruta_id WHERE c.activo=1 AND ${cond} ORDER BY c.nombre`).all();
   // mismo formato que la plantilla de importación: se puede corregir en Excel y volver a importar

@@ -34,7 +34,9 @@ La primera vez tarda ~1 minuto en emitir el certificado. Entra a `https://APP_DO
 Abre la dirección en Chrome (Android) o Safari (iPhone) → menú → **Agregar a pantalla de inicio**. Quedará como una app.
 
 ## 5. Copias de seguridad
-- El servicio `respaldo` guarda cada 24 h una copia en `./respaldos/` y conserva las últimas 14. Las fotos de los soportes de pago viven dentro de la base de datos, así que **entran en la copia** (cada foto pesa unos 150-300 KB).
+- El servicio `respaldo` guarda **cada 6 horas** una copia en `./respaldos/`, la **verifica** (integridad y que tenga usuarios) y conserva las últimas 40 (unos 10 días). Si una copia no pasa la verificación, se descarta y el fallo queda registrado.
+- **Control en la app:** el administrador ve el estado en *Más → Respaldos*: último respaldo del servidor, última subida a Google Drive, lista de copias, avisos en rojo si algo falla y el botón **Descargar copia ahora**.
+- **Prueba de restauración (hazla una vez al mes):** `docker compose exec respaldo node server/verificar-respaldo.js` abre el último respaldo y confirma que está íntegro y con datos. Las fotos de los soportes de pago viven dentro de la base de datos, así que **entran en la copia** (cada foto pesa unos 150-300 KB).
 - Descárgalas fuera del servidor con regularidad, por ejemplo desde tu computador:
   `scp -r usuario@IP:~/Dulceria/respaldos .`
 - **Restaurar**: `docker compose stop app`, copia el respaldo sobre el volumen (`docker compose cp respaldos/dulceria-XXXX.db app:/data/dulceria.db`) y `docker compose start app`.

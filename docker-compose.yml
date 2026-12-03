@@ -9,8 +9,10 @@ services:
       # Resumen diario por WhatsApp (opcional, ver WHATSAPP.md)
       WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
       WHATSAPP_PHONE_ID: ${WHATSAPP_PHONE_ID:-}
+      BACKUP_DIR: /respaldos # para que el administrador vea el estado de los respaldos en la app
     volumes:
       - datos:/data
+      - ./respaldos:/respaldos:ro
     expose: ["3000"]
 
   caddy:
@@ -25,7 +27,7 @@ services:
       - caddy_datos:/data
       - caddy_config:/config
 
-  # Copia diaria de la base de datos (se conservan las últimas 14)
+  # Copia de la base de datos cada 6 horas, verificada (se conservan las últimas 40, unos 10 días)
   respaldo:
     build: .
     restart: unless-stopped
@@ -35,7 +37,7 @@ services:
       - ./respaldos:/respaldos
     environment:
       BACKUP_DIR: /respaldos
-    command: ["sh", "-c", "while true; do node server/backup.js; sleep 86400; done"]
+    command: ["sh", "-c", "while true; do node server/backup.js; sleep 21600; done"]
     user: root
     # no es un servidor web: el chequeo de salud de la imagen (pensado para la app) no aplica aquí
     healthcheck:

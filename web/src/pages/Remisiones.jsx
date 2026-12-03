@@ -59,7 +59,7 @@ export function RemisionDetalle({ id, user, cfg }) {
             {r.pendiente && (
               <div className="aviso pend"><b>⏳ Pendiente de pago: no entregues la mercancía.</b>{' '}
                 {r.soportes.length ? 'Ya tiene soporte; falta que el encargado o el administrador lo aprueben. Mientras tanto no descuenta inventario ni cuenta como venta.' : 'Falta adjuntar la foto de la transferencia.'}</div>)}
-            {r.requiere_aprobacion && r.anulada === 0 && <div className="aviso ok"><b>✅ Pago aprobado</b> por {r.aprobador} el {(r.fecha_aprobacion || '').slice(0, 16)}. Ya se puede entregar la mercancía.</div>}
+            {!!r.requiere_aprobacion && r.anulada === 0 && <div className="aviso ok"><b>✅ Pago aprobado</b> por {r.aprobador} el {(r.fecha_aprobacion || '').slice(0, 16)}. Ya se puede entregar la mercancía.</div>}
             {r.rechazada && <div className="aviso mal"><b>Pago rechazado</b> por {r.aprobador}. No se entrega la mercancía.</div>}
             {(r.requiere_aprobacion || r.soportes.length > 0) && (
               <Soportes remision={r} esAprobador={can(user, 'aprobar_pagos')} puedeAdjuntar={r.anulada !== 1} onCambio={s.recargar} />)}
