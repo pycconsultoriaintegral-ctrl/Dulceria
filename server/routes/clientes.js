@@ -56,6 +56,33 @@ router.post('/', wrap((req, res) => {
   res.json({ id });
 }));
 
+// Asigna una ruta a muchos clientes de una vez (administrador y encargados; el vendedor no)
+router.post('/ruta-masiva', wrap((req, res) => {
+  const u = req.user;
+  exigir(u.alcance !== 'ruta', 'Solo quien administra o el encargado de bodega puede asignar rutas');
+  const ruta = getRuta(Number(req.body.ruta_id));
+  if (!ruta) throw new HttpError(400, 'Elige la ruta');
+  exigir(puedeRuta(u, ruta.id), 'Esa ruta pertenece a otra bodega');
+  const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger))];
+  if (!ids.length) throw new HttpError(400, 'No hay clientes para asignar');
+  if (ids.length > 5000) throw new HttpError(400, 'Máximo 5000 clientes por vez');
+  const get = db.prepare('SELECT * FROM clientes WHERE id=?');
+  const set = db.prepare('UPDATE clientes SET ruta_id=? WHERE id=?');
+  let n = 0;
+  db.exec('BEGIN');
+  try {
+    for (const id of ids) {
+      const c = get.get(id);
+      if (!c) continue;
+      try { puedeVerCliente(u, c); } catch { continue; } // los que no puede ver, no los toca
+      set.run(ruta.id, id); n += 1;
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  auditar(u, 'asignar ruta masiva', 'cliente', null, `${n} clientes → ${ruta.nombre}`);
+  res.json({ ok: true, asignados: n });
+}));
+
 // Guarda la ubicación de la tienda (el vendedor toca «Guardar ubicación» estando en la puerta del cliente)
 router.post('/:id/ubicacion', wrap((req, res) => {
   const id = entero(req.params.id);

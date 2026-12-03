@@ -8,12 +8,30 @@ export function Clientes({ user }) {
   const { bodegas } = useUbicaciones();
   const [q, setQ] = useState('');
   const [nuevo, setNuevo] = useState(false);
-  const lista = (s.data || []).filter((c) => `${c.nombre} ${c.negocio || ''} ${c.telefono || ''}`.toLowerCase().includes(q.toLowerCase()));
+  const [filtro, setFiltro] = useState(''); // '' todos · 'sin' sin ruta · 'R<id>' una ruta
+  const [asignar, setAsignar] = useState(false);
+  const elige = user.alcance !== 'ruta';
+  const lista = (s.data || []).filter((c) => `${c.nombre} ${c.negocio || ''} ${c.telefono || ''}`.toLowerCase().includes(q.toLowerCase())
+    && (!filtro || (filtro === 'sin' ? !c.ruta_id : `R${c.ruta_id}` === filtro)));
+  const sinRuta = (s.data || []).filter((c) => !c.ruta_id).length;
   return (
     <>
       <Header titulo="Clientes" />
       <main>
+        {elige && (
+          <>
+            <label className="f">Ver clientes
+              <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+                <option value="">Todos</option>
+                <option value="sin">Sin ruta{sinRuta ? ` (${sinRuta})` : ''}</option>
+                {bodegas.filter((b) => b.activa).map((b) => <optgroup key={b.id} label={b.nombre}>{b.rutas.filter((r) => r.activa).map((r) => <option key={r.id} value={`R${r.id}`}>Ruta {r.nombre}</option>)}</optgroup>)}
+              </select>
+            </label>
+            {sinRuta > 0 && <div className="card" style={{ borderLeft: '4px solid #c8922a' }}><div className="bold">{sinRuta} clientes no tienen ruta</div><div className="mut">Ningún vendedor los ve hasta que los asignes a una ruta.</div></div>}
+          </>
+        )}
         <div className="row"><input className="q grow" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn" style={{ marginBottom: 10 }} onClick={() => setNuevo(true)}>+ Nuevo</button></div>
+        {elige && lista.length > 0 && <button className="btn sec block" style={{ marginBottom: 10 }} onClick={() => setAsignar(true)}>🛣️ Asignar ruta a estos {lista.length} clientes</button>}
         {s.loading || s.error ? <Cargando s={s} /> : lista.length === 0 ? <Vacio>Sin clientes</Vacio> : (
           <div className="card list">{lista.map((c) => (
             <div key={c.id} className="item" onClick={() => ir(`/clientes/${c.id}`)}>
@@ -24,7 +42,21 @@ export function Clientes({ user }) {
         )}
       </main>
       {nuevo && <NuevoCliente user={user} bodegas={bodegas} onClose={() => setNuevo(false)} onCreado={() => { setNuevo(false); s.recargar(); }} />}
+      {asignar && <AsignarRuta ids={lista.map((c) => c.id)} bodegas={bodegas} onClose={() => setAsignar(false)} onHecho={() => { setAsignar(false); s.recargar(); }} />}
     </>
+  );
+}
+
+// Pone la misma ruta a todos los clientes que se están viendo (después de filtrar y buscar)
+function AsignarRuta({ ids, bodegas, onClose, onHecho }) {
+  const [ruta, setRuta] = useState('');
+  const [ocupado, run] = useAccion();
+  return (
+    <Modal titulo="Asignar ruta" onClose={onClose}>
+      <div className="mut" style={{ marginBottom: 10 }}>Los <b>{ids.length}</b> clientes de la lista pasarán a la ruta que elijas. Solo el vendedor de esa ruta los verá. Puedes cambiarlos después.</div>
+      <SelectorPunto bodegas={bodegas} value={ruta} onChange={setRuta} label="Ruta" mostrador={false} />
+      <button className="btn block" disabled={ocupado || !ruta.startsWith('R')} onClick={() => run(async () => { const r = await post('/clientes/ruta-masiva', { ruta_id: Number(ruta.slice(1)), ids }); onHecho(r); }, 'Ruta asignada')}>Asignar a {ids.length} clientes</button>
+    </Modal>
   );
 }
 

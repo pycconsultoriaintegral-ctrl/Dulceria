@@ -258,3 +258,16 @@ test('administración de bodegas: no se desactiva una bodega con rutas o inventa
   assert.equal((await call('GET', '/ubicaciones', null, admin)).body.bodegas.length, 2);
   assert.deepEqual((await call('GET', '/ubicaciones', null, ctx.vera)).body.bodegas.map((b) => b.rutas.map((r) => r.id)), [[rOcc]]);
 });
+
+test('asignar la ruta de muchos clientes a la vez', async () => {
+  const { admin, nico, vera, ana, rNorte } = ctx;
+  const a = (await call('POST', '/clientes', { nombre: 'Masivo 1' }, admin)).body.id;
+  const b = (await call('POST', '/clientes', { nombre: 'Masivo 2' }, admin)).body.id;
+  assert.equal((await call('POST', '/clientes/ruta-masiva', { ruta_id: rNorte, ids: [a, b] }, nico)).status, 403); // el vendedor no
+  const r = await call('POST', '/clientes/ruta-masiva', { ruta_id: rNorte, ids: [a, b] }, admin);
+  assert.equal(r.body.asignados, 2);
+  assert.ok((await call('GET', '/clientes', null, nico)).body.filter((c) => [a, b].includes(c.id)).length === 2);
+  assert.ok((await call('GET', '/clientes', null, vera)).body.filter((c) => [a, b].includes(c.id)).length === 0);
+  assert.equal((await call('POST', '/clientes/ruta-masiva', { ruta_id: rNorte, ids: [] }, admin)).status, 400);
+  assert.equal((await call('POST', '/clientes/ruta-masiva', { ids: [a] }, ana)).status, 400); // sin ruta elegida
+});
