@@ -17,6 +17,7 @@ import { Cierre } from './pages/Cierre.jsx';
 import { Turno } from './pages/Turno.jsx';
 import { Kardex } from './pages/Kardex.jsx';
 import { Respaldos } from './pages/Respaldos.jsx';
+import { Cargues } from './pages/Cargues.jsx';
 import { MapaPage } from './pages/Mapa.jsx';
 import { Mas } from './pages/Mas.jsx';
 import { Aprobaciones } from './pages/Aprobaciones.jsx';
@@ -83,6 +84,7 @@ export default function App() {
     case 'cierre': page = <Cierre {...p} />; break;
     case 'kardex': page = can(user, 'inventario') ? <Kardex /> : sinAcceso; break;
     case 'mapa': page = <MapaPage user={user} />; break;
+    case 'cargues': page = can(user, 'inventario') || can(user, 'autorizar_cargue') ? <Cargues user={user} cfg={cfg} /> : sinAcceso; break;
     case 'respaldos': page = can(user, 'administrar') ? <Respaldos /> : sinAcceso; break;
     case 'turno': page = can(user, 'vender') ? <Turno {...p} /> : sinAcceso; break;
     case 'productos': page = can(user, 'productos') ? <Productos /> : sinAcceso; break;
@@ -96,7 +98,7 @@ export default function App() {
     default: page = <Inicio {...p} />;
   }
   const tabs = [['', '🏠', 'Inicio'], ['vender', '🛒', 'Vender'], ['remisiones', '🧾', 'Remisiones'], ['clientes', '👥', 'Clientes'], ['inventario', '📦', 'Inventario'], ['mas', '☰', 'Más']];
-  const activo = ['productos', 'compras', 'reportes', 'ajustes', 'cartera', 'cierre', 'turno', 'kardex', 'mapa', 'traslados', 'importar', 'actividad', 'aprobaciones', 'impresora', 'cuadre-semanal', 'alertas', 'respaldos'].includes(base) ? 'mas' : base || '';
+  const activo = ['productos', 'compras', 'reportes', 'ajustes', 'cartera', 'cierre', 'turno', 'kardex', 'mapa', 'traslados', 'importar', 'actividad', 'aprobaciones', 'impresora', 'cuadre-semanal', 'alertas', 'respaldos', 'cargues'].includes(base) ? 'mas' : base || '';
   return (
     <>
       {!online && <div className="banner off">Sin conexión · ves los datos de tu última conexión; tus ventas se guardan y se envían al volver la señal</div>}

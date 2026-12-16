@@ -129,8 +129,11 @@ export function renglones(r, cfg = {}, opciones = {}) {
 
 // Comandos ESC/POS listos para enviar a la impresora
 export function escpos(r, cfg = {}, opciones = {}) {
+  return escposLineas(renglones(r, cfg, opciones).renglones, opciones);
+}
+// Lo mismo para cualquier lista de renglones [{ t, a, b, g }] (documentos que arma el servidor: traslado, recibo de caja…)
+export function escposLineas(rs, opciones = {}) {
   const tildes = opciones.tildes !== false;
-  const { renglones: rs } = renglones(r, cfg, opciones);
   const b = [ESC, 0x40]; // reiniciar
   if (tildes) b.push(ESC, 0x74, 2); // página de códigos PC850
   let alin = -1, negrita = -1, grande = -1;

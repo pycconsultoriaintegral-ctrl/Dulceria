@@ -9,7 +9,7 @@ const ctx = {};
 test('roles base y nuevos de fábrica; el administrador no se toca', async () => {
   const admin = ctx.admin = await login('admin', 'admin123');
   const roles = (await call('GET', '/roles', null, admin)).body;
-  assert.deepEqual(roles.map((r) => r.clave).sort(), ['admin', 'auxiliar', 'bodeguero', 'contador', 'supervisor', 'vendedor']);
+  assert.deepEqual(roles.map((r) => r.clave).sort(), ['admin', 'auxiliar', 'bodeguero', 'contador', 'supervisor', 'tesoreria', 'vendedor']);
   assert.equal(roles.find((r) => r.clave === 'admin').permisos.length, (await call('GET', '/permisos', null, admin)).body.length);
   assert.equal((await call('PUT', '/roles/admin', { permisos: [] }, admin)).status, 409);
   assert.equal((await call('DELETE', '/roles/admin', null, admin)).status, 409);

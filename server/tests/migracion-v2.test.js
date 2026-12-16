@@ -50,7 +50,7 @@ test('una base v8 (rol limitado a 3 valores) se migra y acepta roles nuevos', ()
   v8.close();
   const salida = JSON.parse(correr("import { db } from './server/db.js'; console.log(JSON.stringify({ v: db.prepare('PRAGMA user_version').get().user_version, roles: db.prepare('SELECT COUNT(*) n FROM roles').get().n, fk: db.prepare('PRAGMA foreign_key_check').all().length, activos: db.prepare('SELECT nombre FROM productos WHERE activo=1').all().map((p) => p.nombre) }))"));
   assert.equal(salida.v, 10);
-  assert.equal(salida.roles, 6);
+  assert.equal(salida.roles, 7);
   assert.equal(salida.fk, 0);
   assert.deepEqual(salida.activos, ['Pan']); // los conceptos contables quedaron inactivos
   const v9 = new DatabaseSync(f);

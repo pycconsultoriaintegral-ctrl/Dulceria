@@ -35,6 +35,13 @@ export function Ajustes({ cfgRefrescar }) {
                 <option value="1">Obligatorio: sin turno abierto no se vende</option>
               </select>
             </label>
+            <label className="f">Cargues de mercancía a las rutas
+              <select value={v.exigir_autorizacion_cargue ?? ''} onChange={set('exigir_autorizacion_cargue')}>
+                <option value="">Libre: la bodega carga sin autorización (queda su remisión de traslado)</option>
+                <option value="1">Con autorización: Tesorería y Cartera debe autorizar cada cargue</option>
+              </select>
+            </label>
+            <Campo label="Cartera vencida desde (días de crédito)" inputMode="numeric" value={v.dias_cartera_vencida ?? '8'} onChange={set('dias_cartera_vencida')} />
             <label className="f">Vender sin inventario registrado
               <select value={v.permitir_sin_stock ?? ''} onChange={set('permitir_sin_stock')}>
                 <option value="">Automático: solo mientras cargan el inventario</option>

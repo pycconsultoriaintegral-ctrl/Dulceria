@@ -2,7 +2,7 @@
 //  - 'rawbt': Android + app gratuita RawBT. Funciona con impresoras Bluetooth clásicas (como la de los carros) y BLE.
 //  - 'ble':   Bluetooth LE directo desde el navegador (Chrome en Android; en iPhone solo con el navegador Bluefy).
 //  - 'pdf':   sin impresora: abre el ticket en PDF para compartirlo.
-import { escpos, aBase64 } from './tirilla.js';
+import { escposLineas, escpos, aBase64 } from './tirilla.js';
 
 const CLAVE = 'dr_impresora';
 export const esAndroid = () => /Android/i.test(navigator.userAgent);
@@ -77,6 +77,17 @@ export async function imprimirRemision(obtener, cfg, { alPdf } = {}) {
   const r = typeof obtener === 'function' ? await obtener() : obtener;
   if (p.metodo === 'pdf') { if (alPdf) return alPdf(r); throw new Error('Configura la impresora en Más → Impresora'); }
   const bytes = escpos(r, cfg, { papel: p.papel, tildes: p.tildes });
+  if (p.metodo === 'ble') return enviarBle(bytes);
+  return enviarRawBT(bytes);
+}
+
+// Imprime un documento que arma el servidor (remisión de traslado, recibo de caja…): "obtener(papel)" trae sus renglones.
+export async function imprimirDocumento(obtener, { alPdf } = {}) {
+  const p = preferencias();
+  if (p.metodo === 'ble' && !canal) await conectarBle();
+  if (p.metodo === 'pdf') { if (alPdf) return alPdf(); throw new Error('Configura la impresora en Más → Impresora'); }
+  const d = await obtener(p.papel === '58' || p.papel === 58 ? 58 : 80);
+  const bytes = escposLineas(d.renglones, { tildes: p.tildes });
   if (p.metodo === 'ble') return enviarBle(bytes);
   return enviarRawBT(bytes);
 }
