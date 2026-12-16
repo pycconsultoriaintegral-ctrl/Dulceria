@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { get, post, money, qty, useCarga, can, abrirDocumentoPdf, ir } from '../lib.js';
-import { imprimirDocumento } from '../impresora.js';
+import { get, post, money, qty, useCarga, can, ir } from '../lib.js';
+import { BotonesDocumento } from '../documentos.jsx';
 import { Header, Cargando, Vacio, Modal, toast, useAccion } from '../ui.jsx';
 
 const ETIQUETA = { pendiente: ['Por autorizar', 'warn'], autorizado: ['Autorizado', ''], rechazado: ['Rechazado', 'mal'], despachado: ['Despachado', 'ok'], anulado: ['Anulado', 'mut'] };
@@ -59,7 +59,6 @@ function DetalleCargue({ id, user, onClose, onHecho }) {
   const [ocupado, run] = useAccion();
   const c = s.data;
   const accion = (ruta, body, msg) => run(async () => { await post(`/cargues/${id}/${ruta}`, body); onHecho(); }, msg);
-  const imprimir = () => run(() => imprimirDocumento((papel) => get(`/cargues/${id}/documento?formato=tirilla&papel=${papel}`), { alPdf: () => abrirDocumentoPdf(`/cargues/${id}/documento`, 'ticket') }), 'Enviado a la impresora');
   const ec = c && (c.estado_cuenta_actual || c.estado_cuenta);
   return (
     <Modal titulo={c ? `${num(c.id)} · Ruta ${c.ruta}` : 'Cargue'} onClose={onClose}>
@@ -86,10 +85,7 @@ function DetalleCargue({ id, user, onClose, onHecho }) {
           {c.estado === 'autorizado' && can(user, 'inventario') && <button className="btn block" disabled={ocupado} style={{ marginTop: 8 }} onClick={() => accion('despachar', null, 'Cargue despachado: la mercancía pasó a la ruta')}>🚛 Despachar a la ruta</button>}
           {['pendiente', 'autorizado'].includes(c.estado) && <button className="btn sec block" disabled={ocupado} style={{ marginTop: 8 }} onClick={() => accion('anular', null, 'Cargue anulado')}>Anular solicitud</button>}
           {c.estado === 'despachado' && (
-            <div className="row" style={{ marginTop: 10 }}>
-              <button className="btn grow" disabled={ocupado} onClick={imprimir}>🖨 Imprimir traslado</button>
-              <button className="btn sec grow" onClick={() => abrirDocumentoPdf(`/cargues/${id}/documento`, 'carta').catch((e) => toast(e.message, true))}>📄 Ver PDF</button>
-            </div>
+            <BotonesDocumento url={`/cargues/${id}/documento`} clase="" />
           )}
         </>
       )}
