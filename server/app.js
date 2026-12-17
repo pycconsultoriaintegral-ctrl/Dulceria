@@ -23,6 +23,9 @@ import alertas from './routes/alertas.js';
 import turnos from './routes/turnos.js';
 import mapa from './routes/mapa.js';
 import respaldos from './routes/respaldos.js';
+import cargues from './routes/cargues.js';
+import caja from './routes/caja.js';
+import noconformes from './routes/noconformes.js';
 
 export function crearApp() {
   const app = express();
@@ -68,6 +71,9 @@ export function crearApp() {
   api.use('/turnos', turnos);
   api.use('/mapa', mapa);
   api.use('/respaldos', respaldos);
+  api.use('/cargues', cargues);
+  api.use('/caja', caja);
+  api.use('/no-conformes', noconformes);
   api.use('/reportes', reportes);
   api.use('/importar', importar);
   api.use('/exportar', exportar);

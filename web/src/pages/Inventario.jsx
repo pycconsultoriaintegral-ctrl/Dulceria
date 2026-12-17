@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { get, post, money, qty, useCarga, useUbicaciones, can, ir, conPrefijo, desglose, factorDe } from '../lib.js';
 import { Header, Cargando, Vacio, Modal, Campo, Stepper, toast, useAccion, SelectorPresentacion } from '../ui.jsx';
 
-export function Inventario({ user }) {
+export function Inventario({ user, cfg }) {
+  const solicitar = cfg?.exigir_autorizacion_cargue === '1'; // los cargues se piden y Tesorería los autoriza
   const gestiona = can(user, 'inventario');
   const { bodegas } = useUbicaciones();
   // vendedor: su ruta; encargado: su bodega; administrador: resumen general
@@ -50,7 +51,7 @@ export function Inventario({ user }) {
               <div className="row wrap" style={{ marginBottom: 10 }}>
                 {d.tipo === 'R' ? (
                   <>
-                    <button className="btn grow" onClick={() => setMovimiento({ sentido: 'cargue' })}>⬆ Cargar ruta</button>
+                    <button className="btn grow" onClick={() => setMovimiento({ sentido: 'cargue' })}>{solicitar ? '📝 Solicitar cargue' : '⬆ Cargar ruta'}</button>
                     <button className="btn sec grow" onClick={() => setMovimiento({ sentido: 'devolucion' })}>⬇ Recibir devolución</button>
                   </>
                 ) : <button className="btn sec grow" onClick={() => ir(`/traslados?nuevo=${d.bodega_id}`)}>↔ Enviar a otra bodega</button>}
@@ -91,7 +92,7 @@ export function Inventario({ user }) {
           </>
         )}
       </main>
-      {movimiento && <MovimientoRuta ruta={d} sentido={movimiento.sentido} onClose={() => setMovimiento(null)} onHecho={() => { setMovimiento(null); s.recargar(); }} />}
+      {movimiento && <MovimientoRuta ruta={d} sentido={movimiento.sentido} solicitar={solicitar} onClose={() => setMovimiento(null)} onHecho={() => { setMovimiento(null); s.recargar(); }} />}
       {ajuste && <Ajuste a={ajuste} onClose={() => setAjuste(null)} onHecho={() => { setAjuste(null); s.recargar(); }} />}
       {kardex && <Kardex k={kardex} onClose={() => setKardex(null)} />}
     </>
@@ -99,7 +100,7 @@ export function Inventario({ user }) {
 }
 
 // Cargue (bodega de la ruta -> ruta) o devolución (ruta -> su bodega)
-function MovimientoRuta({ ruta, sentido, onClose, onHecho }) {
+function MovimientoRuta({ ruta, sentido, solicitar, onClose, onHecho }) {
   const cargue = sentido === 'cargue';
   const origen = useCarga(() => (cargue ? get(`/inventario?ub=B${ruta.bodega_id}`) : ruta), [ruta.ub]);
   const [q, setQ] = useState({});
@@ -110,7 +111,7 @@ function MovimientoRuta({ ruta, sentido, onClose, onHecho }) {
   const items = Object.entries(q).filter(([, c]) => c > 0).map(([producto_id, cantidad]) => ({ producto_id: +producto_id, cantidad, presentacion_id: pr[producto_id] || undefined }));
   return (
     <Modal titulo={`${cargue ? 'Cargar' : 'Devolución de'} ${ruta.nombre}`} onClose={onClose}>
-      <p className="mut">{cargue ? 'Sale de la bodega de la ruta y queda en la ruta.' : 'Sale de la ruta y regresa a su bodega (lo que sobró al final del día).'}</p>
+      <p className="mut">{cargue && solicitar ? 'Se envía a Tesorería y Cartera. Cuando lo autoricen, lo despachas desde Más → Cargues.' : cargue ? 'Sale de la bodega de la ruta y queda en la ruta.' : 'Sale de la ruta y regresa a su bodega (lo que sobró al final del día).'}</p>
       <input className="q" placeholder="Buscar producto…" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
       {origen.loading ? <Cargando s={origen} /> : productos.length === 0 ? <Vacio>No hay productos disponibles</Vacio> : productos.map((p) => (
         <div key={p.id} className="item row between" style={{ padding: '8px 0', borderBottom: '1px solid var(--bd)' }}>
@@ -122,7 +123,11 @@ function MovimientoRuta({ ruta, sentido, onClose, onHecho }) {
         </div>
       ))}
       <button className="btn block" style={{ marginTop: 12 }} disabled={ocupado || !items.length}
-        onClick={() => run(async () => { await post('/inventario/cargue', { ruta_id: Number(ruta.ub.slice(1)), sentido, items }); onHecho(); }, 'Movimiento registrado')}>Confirmar {items.length} producto(s)</button>
+        onClick={() => run(async () => {
+          if (cargue && solicitar) await post('/cargues', { ruta_id: Number(ruta.ub.slice(1)), items });
+          else await post('/inventario/cargue', { ruta_id: Number(ruta.ub.slice(1)), sentido, items });
+          onHecho();
+        }, cargue && solicitar ? 'Solicitud enviada a Tesorería y Cartera' : 'Movimiento registrado')}>{cargue && solicitar ? 'Enviar solicitud' : 'Confirmar'} ({items.length} producto(s))</button>
     </Modal>
   );
 }

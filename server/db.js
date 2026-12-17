@@ -9,7 +9,7 @@ db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 // Ubicaciones de inventario: 'B<id>' = bodega, 'R<id>' = inventario en la ruta.
 // Esquema v2: varias bodegas; cada ruta pertenece a una bodega.
-const VERSION_ESQUEMA = 10;
+const VERSION_ESQUEMA = 11;
 
 const DDL = {
   config: (t) => `CREATE TABLE ${t} (clave TEXT PRIMARY KEY, valor TEXT)`,
@@ -104,6 +104,33 @@ const DDL = {
   auditoria: (t) => `CREATE TABLE ${t} (
     id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, usuario_id INTEGER, usuario TEXT, accion TEXT NOT NULL,
     entidad TEXT NOT NULL, entidad_id INTEGER, detalle TEXT)`,
+  // Cargues de mercancía a una ruta: se solicitan, Tesorería y Cartera los autoriza (viendo el estado de cuenta del vendedor) y la bodega los despacha.
+  // Cada cargue despachado es el soporte (remisión de traslado) de la entrega.
+  cargues: (t) => `CREATE TABLE ${t} (
+    id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, ruta_id INTEGER NOT NULL REFERENCES rutas(id), bodega_id INTEGER NOT NULL REFERENCES bodegas(id),
+    estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','autorizado','rechazado','despachado','anulado')),
+    solicita_id INTEGER, nota TEXT, autoriza_id INTEGER, fecha_autoriza TEXT, nota_autoriza TEXT, estado_cuenta TEXT,
+    despacha_id INTEGER, fecha_despacho TEXT)`,
+  cargue_items: (t) => `CREATE TABLE ${t} (
+    id INTEGER PRIMARY KEY, cargue_id INTEGER NOT NULL REFERENCES cargues(id), producto_id INTEGER NOT NULL REFERENCES productos(id),
+    cantidad REAL NOT NULL, presentacion_id INTEGER, cantidad_pres REAL, presentacion TEXT)`,
+  // Caja de Tesorería: el auxiliar recibe el efectivo que entrega el vendedor (recibo de caja) y al terminar hace su cierre de caja
+  cierres_caja: (t) => `CREATE TABLE ${t} (
+    id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, usuario_id INTEGER NOT NULL REFERENCES usuarios(id), recibos INTEGER NOT NULL, total REAL NOT NULL,
+    contado REAL NOT NULL, diferencia REAL NOT NULL, nota TEXT)`,
+  recibos_caja: (t) => `CREATE TABLE ${t} (
+    id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, ruta_id INTEGER NOT NULL REFERENCES rutas(id), cierre_id INTEGER REFERENCES cierres(id),
+    valor REAL NOT NULL, concepto TEXT NOT NULL, nota TEXT, recibe_id INTEGER NOT NULL REFERENCES usuarios(id), anulado INTEGER NOT NULL DEFAULT 0,
+    motivo_anulacion TEXT, cierre_caja_id INTEGER REFERENCES cierres_caja(id))`,
+  // Producto no conforme: lo que sale de venta por dañado, vencido o mal elaborado, con su disposición final
+  no_conformes: (t) => `CREATE TABLE ${t} (
+    id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, origen TEXT NOT NULL CHECK (origen IN ('bodega','ruta','proveedor')), ubicacion TEXT, bodega_id INTEGER,
+    producto_id INTEGER NOT NULL REFERENCES productos(id), cantidad REAL NOT NULL, causa TEXT NOT NULL, descripcion TEXT, proveedor_id INTEGER, factura TEXT,
+    registra_id INTEGER NOT NULL, estado TEXT NOT NULL DEFAULT 'abierto' CHECK (estado IN ('abierto','cerrado')),
+    disposicion TEXT, nota_disposicion TEXT, dispone_id INTEGER, fecha_disposicion TEXT)`,
+  no_conforme_fotos: (t) => `CREATE TABLE ${t} (
+    id INTEGER PRIMARY KEY, nc_id INTEGER NOT NULL REFERENCES no_conformes(id), fecha TEXT NOT NULL, usuario_id INTEGER,
+    mime TEXT NOT NULL, bytes INTEGER NOT NULL, datos BLOB NOT NULL)`,
   // Traslados entre bodegas: salen de la origen al enviar y entran a la destino al recibir
   traslados: (t) => `CREATE TABLE ${t} (
     id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, origen_id INTEGER NOT NULL REFERENCES bodegas(id),
@@ -115,7 +142,7 @@ const DDL = {
     producto_id INTEGER NOT NULL REFERENCES productos(id), cantidad REAL NOT NULL, cantidad_recibida REAL)`,
 };
 const ORDEN = ['config', 'bodegas', 'rutas', 'roles', 'usuarios', 'productos', 'presentaciones', 'stock', 'movimientos', 'proveedores', 'compras', 'compra_items', 'compra_fotos',
-  'clientes', 'remisiones', 'soportes', 'remision_items', 'pagos', 'gastos', 'cierres', 'turnos', 'cuadres', 'envios_whatsapp', 'traslados', 'traslado_items', 'auditoria'];
+  'clientes', 'remisiones', 'soportes', 'remision_items', 'pagos', 'gastos', 'cierres', 'turnos', 'cuadres', 'envios_whatsapp', 'traslados', 'traslado_items', 'cargues', 'cargue_items', 'cierres_caja', 'recibos_caja', 'no_conformes', 'no_conforme_fotos', 'auditoria'];
 const INDICES = ['CREATE INDEX IF NOT EXISTS ix_mov_prod ON movimientos(producto_id, fecha)',
   'CREATE INDEX IF NOT EXISTS ix_rem_fecha ON remisiones(fecha)', 'CREATE INDEX IF NOT EXISTS ix_pagos_fecha ON pagos(fecha)', 'CREATE INDEX IF NOT EXISTS ix_aud_fecha ON auditoria(fecha)',
   'CREATE INDEX IF NOT EXISTS ix_turno_usuario ON turnos(usuario_id, cerrado_en)', 'CREATE INDEX IF NOT EXISTS ix_sop_rem ON soportes(remision_id)', 'CREATE INDEX IF NOT EXISTS ix_sop_huella ON soportes(huella)'];
@@ -133,15 +160,19 @@ export const PERMISOS = [
   ['ver_costos', 'Ver costos y márgenes', 'Costo de compra y utilidad de los productos'],
   ['informes', 'Informes, reportes y alertas', 'Reportes, descargas en Excel y alertas de inventario'],
   ['cuadre', 'Cuadre semanal y verificar transferencias', 'Cuadre del sábado y confirmación de transferencias en el banco'],
+  ['autorizar_cargue', 'Autorizar cargues de mercancía', 'Ver el estado de cuenta de los vendedores y autorizar o rechazar sus cargues (Tesorería y Cartera)'],
+  ['recibir_caja', 'Recibir efectivo y emitir recibos de caja', 'Recibir el efectivo de los vendedores, emitir recibos de caja y hacer su cierre de caja'],
+  ['no_conformes', 'Registrar productos no conformes', 'Reportar producto dañado, vencido o mal elaborado (los encargados deciden qué se hace con él)'],
   ['administrar', 'Administrar la app', 'Usuarios, roles, rutas, bodegas, datos del negocio, WhatsApp y registro de actividad'],
 ];
 export const TODOS_LOS_PERMISOS = PERMISOS.map((p) => p[0]);
 const DEFAULT_ROLES = [
   ['admin', 'Administrador', 'todo', TODOS_LOS_PERMISOS, 1],
-  ['bodeguero', 'Encargado de bodega', 'bodega', ['vender', 'anular_remisiones', 'aprobar_pagos', 'inventario', 'compras', 'importar', 'ver_costos', 'informes', 'cuadre'], 1],
-  ['vendedor', 'Vendedor de ruta', 'ruta', ['vender'], 1],
-  ['auxiliar', 'Auxiliar de bodega', 'bodega', ['vender', 'inventario'], 0],
+  ['bodeguero', 'Encargado de bodega', 'bodega', ['vender', 'anular_remisiones', 'aprobar_pagos', 'inventario', 'compras', 'importar', 'ver_costos', 'informes', 'cuadre', 'no_conformes'], 1],
+  ['vendedor', 'Vendedor de ruta', 'ruta', ['vender', 'no_conformes'], 1],
+  ['auxiliar', 'Auxiliar de bodega', 'bodega', ['vender', 'inventario', 'no_conformes'], 0],
   ['contador', 'Contador / cartera', 'todo', ['ver_costos', 'informes', 'cuadre', 'pagar_proveedores'], 0],
+  ['tesoreria', 'Auxiliar de tesorería y cartera', 'todo', ['autorizar_cargue', 'recibir_caja', 'informes', 'cuadre'], 0],
   ['supervisor', 'Supervisor de rutas', 'todo', ['vender', 'anular_remisiones', 'aprobar_pagos', 'informes', 'cuadre'], 0],
 ];
 export function sembrarRoles() {
@@ -248,6 +279,16 @@ const MIGRACIONES = {
   10: () => {
     agregarColumna('clientes', 'lat', 'REAL'); agregarColumna('clientes', 'lng', 'REAL');
     agregarColumna('remisiones', 'lat', 'REAL'); agregarColumna('remisiones', 'lng', 'REAL'); agregarColumna('remisiones', 'gps_precision', 'REAL');
+  },
+  // v11: Tesorería y Cartera (cargues, recibos y cierres de caja) y producto no conforme (las tablas nuevas las crea crearEsquema).
+  // Quien ya vendía, cargaba o administraba bodega puede reportar producto no conforme sin tocar los roles a mano.
+  11: () => {
+    for (const clave of ['vendedor', 'bodeguero', 'auxiliar']) {
+      const r = db.prepare('SELECT permisos FROM roles WHERE clave=?').get(clave);
+      if (!r) continue;
+      const lista = JSON.parse(r.permisos);
+      if (!lista.includes('no_conformes')) db.prepare('UPDATE roles SET permisos=? WHERE clave=?').run(JSON.stringify([...lista, 'no_conformes']), clave);
+    }
   },
 };
 

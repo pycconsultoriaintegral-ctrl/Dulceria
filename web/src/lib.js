@@ -267,4 +267,14 @@ export async function descargar(url, nombreArchivo) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
+// Abre un documento PDF del servidor en otra pestaña (la pestaña se abre al tocar para que el navegador no la bloquee)
+export async function abrirDocumentoPdf(url, formato = 'carta') {
+  const w = window.open('', '_blank');
+  try {
+    const archivo = await blob(`${url}${url.includes('?') ? '&' : '?'}formato=${formato}`);
+    const href = URL.createObjectURL(archivo);
+    if (w) w.location.href = href; else { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.click(); }
+    setTimeout(() => URL.revokeObjectURL(href), 60000);
+  } catch (e) { w?.close(); throw e; }
+}
 export const descargarCsv = (url, nombre) => descargar(url, `${nombre}-${hoyStr()}.csv`);

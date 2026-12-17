@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { get, post, put, enviar, uuid, money, useCarga, ir, numRem, telWhatsApp, useUbicaciones, descargarCsv, pedirGps, urlMapa } from '../lib.js';
+import { get, post, put, enviar, uuid, money, useCarga, ir, numRem, telWhatsApp, useUbicaciones, descargarCsv, abrirDocumentoPdf, pedirGps, urlMapa } from '../lib.js';
 import { Header, Cargando, Vacio, Modal, Campo, toast, useAccion, SelectorPunto } from '../ui.jsx';
 import { NuevoCliente } from './Vender.jsx';
 
@@ -98,7 +98,7 @@ export function ClienteDetalle({ id, user, cfg }) {
                 </div>))}
             </div>
             <div className="card"><h3>Pagos recientes</h3>
-              {c.pagos.length === 0 ? <div className="mut">Sin pagos</div> : c.pagos.map((p) => <div key={p.id} className="row between mut" style={{ padding: '4px 0', textDecoration: p.anulado ? 'line-through' : 'none' }}><span>{p.fecha.slice(0, 16)} {p.metodo === 'transferencia' ? '📲' : '💵'}</span><span>{money(p.valor)}</span></div>)}
+              {c.pagos.length === 0 ? <div className="mut">Sin pagos</div> : c.pagos.map((p) => <div key={p.id} className="row between mut" style={{ padding: '4px 0', textDecoration: p.anulado ? 'line-through' : 'none' }}><span>{p.fecha.slice(0, 16)} {p.metodo === 'transferencia' ? '📲' : '💵'}</span><span>{money(p.valor)}{!p.anulado && <button className="btn sm sec" style={{ marginLeft: 8 }} onClick={() => abrirDocumentoPdf(`/caja/abonos/${p.id}/documento`, 'ticket').catch((e) => toast(e.message, true))}>🧾 Recibo</button>}</span></div>)}
             </div>
           </>
         )}

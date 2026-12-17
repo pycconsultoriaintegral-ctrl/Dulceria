@@ -1,6 +1,7 @@
 // Inventario por ubicación (bodegas y rutas), cargue/devolución de rutas, ajustes, kardex y traslados entre bodegas
 import { Router } from 'express';
-import { db, tx, ahora, HttpError, moverStock, getStock } from '../db.js';
+import { db, tx, ahora, HttpError, moverStock, getStock, getConfig } from '../db.js';
+import { insertarCargue, despacharCargue } from './cargues.js';
 import { wrap, n, num, entero } from '../util.js';
 import { presentacionDe, aBase, presentacionesDe } from '../presentaciones.js';
 import { B, R, parseUb, getRuta, getBodega, nombreUb, exigir, can, puedeBodega, puedeRuta, puedeUb } from '../scope.js';
@@ -52,10 +53,18 @@ router.post('/inventario/cargue', wrap((req, res) => {
   if (!ruta) throw new HttpError(400, 'Ruta inválida');
   exigir(puedeRuta(req.user, ruta.id), 'Esa ruta pertenece a otra bodega');
   if (!Array.isArray(items) || !items.length) throw new HttpError(400, 'Agrega al menos un producto');
+  let cargueId = null;
+  if (sentido === 'cargue') {
+    // Con la autorización activada, el cargue directo se bloquea: hay que solicitarlo y que Tesorería lo autorice
+    if (getConfig().exigir_autorizacion_cargue === '1') throw new HttpError(409, 'Los cargues necesitan autorización de Tesorería y Cartera: usa «Solicitar cargue»');
+    // Cada cargue deja su remisión de traslado como soporte de la entrega
+    tx(() => { cargueId = insertarCargue({ ruta, items, usuarioId: req.user.id, nota: req.body.nota, estado: 'autorizado' }); despacharCargue(cargueId, req.user.id); });
+    return res.json({ ok: true, cargue_id: cargueId });
+  }
   tx(() => {
-    const ref = `${sentido === 'cargue' ? 'CG' : 'DV'}-${ruta.id}-${ahora().slice(0, 10)}`;
-    const desde = sentido === 'cargue' ? B(ruta.bodega_id) : R(ruta.id);
-    const hacia = sentido === 'cargue' ? R(ruta.id) : B(ruta.bodega_id);
+    const ref = `DV-${ruta.id}-${ahora().slice(0, 10)}`;
+    const desde = R(ruta.id);
+    const hacia = B(ruta.bodega_id);
     for (const i of items) {
       const q = aBase(num(i.cantidad, 'Cantidad'), presentacionDe(Number(i.producto_id), i.presentacion_id));
       if (q <= 0) continue;

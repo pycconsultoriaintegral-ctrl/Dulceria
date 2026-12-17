@@ -29,7 +29,9 @@ router.put('/config', soloAdmin, wrap((req, res) => {
   if (req.body.exigir_turno !== undefined && !['', '0', '1'].includes(String(req.body.exigir_turno))) throw new HttpError(400, 'Valor inválido para exigir turno');
   if (req.body.permitir_sin_stock !== undefined && !['', '0', '1'].includes(String(req.body.permitir_sin_stock))) throw new HttpError(400, 'Valor inválido para vender sin inventario');
   if (req.body.dias_sin_movimiento !== undefined && !(Number.isInteger(Number(req.body.dias_sin_movimiento)) && Number(req.body.dias_sin_movimiento) >= 1 && Number(req.body.dias_sin_movimiento) <= 365)) throw new HttpError(400, 'Los días sin movimiento deben ser un número entre 1 y 365');
-  for (const k of ['negocio', 'nit', 'telefono', 'direccion', 'pie_remision', 'prefijo', 'dias_sin_movimiento', 'permitir_sin_stock', 'exigir_turno', 'whatsapp_activo', 'whatsapp_numeros', 'whatsapp_hora', 'whatsapp_plantilla', 'whatsapp_idioma']) {
+  if (req.body.exigir_autorizacion_cargue !== undefined && !['', '0', '1'].includes(String(req.body.exigir_autorizacion_cargue))) throw new HttpError(400, 'Valor inválido para exigir autorización de cargue');
+  if (req.body.dias_cartera_vencida !== undefined && !(Number.isInteger(Number(req.body.dias_cartera_vencida)) && Number(req.body.dias_cartera_vencida) >= 1 && Number(req.body.dias_cartera_vencida) <= 365)) throw new HttpError(400, 'Los días de cartera vencida deben ser un número entre 1 y 365');
+  for (const k of ['exigir_autorizacion_cargue', 'dias_cartera_vencida', 'negocio', 'nit', 'telefono', 'direccion', 'pie_remision', 'prefijo', 'dias_sin_movimiento', 'permitir_sin_stock', 'exigir_turno', 'whatsapp_activo', 'whatsapp_numeros', 'whatsapp_hora', 'whatsapp_plantilla', 'whatsapp_idioma']) {
     if (req.body[k] !== undefined) db.prepare('INSERT INTO config (clave,valor) VALUES (?,?) ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor').run(k, String(req.body[k]));
   }
   auditar(req.user, 'editar', 'config', null, 'Datos del negocio');
